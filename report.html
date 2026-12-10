@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MonTalKombat Report</title>
+<style>
+/* layout: one load strip on top, then summary (overview + pie), then one player at a time */
+:root{--bg:#f4f2ee;--panel:#fffdf9;--ink:#1d1b18;--mute:#6b665d;--line:#ddd7cb;--accent:#8a4b0f;--good:#2f7d3a;--bad:#b3261e;
+--c1:#c58a00;--c2:#1f77b4;--c3:#d6532f;--c4:#3a9d4a;--c5:#7b4fc4;--c6:#c2487f;--c7:#0f9b95;--other:#9a958a;
+--font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,Consolas,Menlo,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#14130f;--panel:#1d1b16;--ink:#ece8dd;--mute:#9a9486;--line:#36322a;--accent:#e0a458;--good:#6fcf7b;--bad:#ff7b72;
+--c1:#e5b43a;--c2:#4aa3e6;--c3:#ff7f57;--c4:#6fcf7b;--c5:#a98bf0;--c6:#f278b0;--c7:#3fd3cc;--other:#7d786d}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#14130f;--panel:#1d1b16;--ink:#ece8dd;--mute:#9a9486;--line:#36322a;--accent:#e0a458;--good:#6fcf7b;--bad:#ff7b72;
+--c1:#e5b43a;--c2:#4aa3e6;--c3:#ff7f57;--c4:#6fcf7b;--c5:#a98bf0;--c6:#f278b0;--c7:#3fd3cc;--other:#7d786d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--font)}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:18px}
+h1{font-size:22px;margin:0}
+h2{font-size:16px;margin:0 0 10px}
+.sub{color:var(--mute);font-size:13px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px 16px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+textarea{width:100%;height:84px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:8px;font:12px var(--mono);resize:vertical}
+button,select{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:5px 10px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.on{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+button:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 16px;margin-top:10px}
+.meta b{display:block;font-size:11px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.pill{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;border:1px solid var(--line)}
+.pill.kill{color:var(--good);border-color:var(--good)}.pill.wipe{color:var(--bad);border-color:var(--bad)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:18px;align-items:start}
+@media (max-width:760px){.split{grid-template-columns:1fr}}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:5px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{font-size:12px;color:var(--mute);font-weight:600}
+th:first-child,td:first-child{text-align:left}
+tr.total td{font-weight:600;border-top:2px solid var(--line)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:baseline;border:1px solid var(--line)}
+.bar{display:inline-block;height:8px;background:var(--accent);border-radius:2px;vertical-align:middle;min-width:1px}
+.legend{list-style:none;margin:10px 0 0;padding:0;font-size:13px;display:flex;flex-direction:column;gap:3px}
+.legend li{display:flex;gap:6px;align-items:center}.legend span:last-child{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--mute)}
+.sw{width:10px;height:10px;border-radius:2px;flex:none}
+svg.pie{width:200px;height:200px;display:block;margin:0 auto}
+#report{display:flex;flex-direction:column;gap:18px}#report[hidden]{display:none}
+.err{color:var(--bad)}
+.note{font-size:12px;color:var(--mute);margin-top:8px}
+@media print{body{background:#fff;color:#000}#load,.tabs button:not(.on){display:none}.panel{break-inside:avoid}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>MonTalKombat report</h1>
+<div class="sub">Analysis of fights exported from the addon (<code>/mtk export all</code>). Everything is computed in this page; nothing is uploaded.</div>
+</header>
+
+<section class="panel" id="load">
+<h2>Data</h2>
+<textarea id="paste" placeholder="Paste the exported JSON here" aria-label="Exported JSON"></textarea>
+<div class="row" style="margin-top:8px">
+<button id="go" type="button">Build report</button>
+<label class="sub">or open a file <input type="file" id="file" accept=".json,.txt,application/json"></label>
+<button id="sample" type="button">Show example data</button>
+<span id="msg" class="sub"></span>
+</div>
+</section>
+
+<div id="report" hidden></div>
+</main>
+
+<script>
+var SAMPLE = {"schema":2,"fights":[{"schema":2,"id":"-Rex-1796589545","addon":"MonTalKombat 2.2","client":null,"recordedBy":{"name":"Rex","realm":null,"class":"Hunter","level":60},"fight":{"name":"Wolf","boss":true,"bossName":null,"outcome":null,"startEpoch":1796589545,"startLocal":"2026-12-06T20:39:05","durationSec":88.5,"zone":"Durotar","subzone":null,"groupType":"party","groupSize":3,"bossKilledAtSec":null},"enemies":[{"name":"Wolf","damage":7594}],"players":[{"name":"Alice","class":"Hunter","damage":1069,"healing":0},{"name":"Rex","class":"Hunter","damage":6071,"healing":0},{"name":"Bob","class":"Hunter","damage":454,"healing":0}],"roster":[{"name":"Rex","class":"Hunter","level":60,"subgroup":1},{"name":"Alice","class":"Hunter","level":60,"subgroup":1},{"name":"Bob","class":"Hunter","level":60,"subgroup":1}],"peers":[{"name":"Zed","class":"Mage","damage":4800,"healing":0,"durationSec":90,"abilities":[{"name":"Fireball","kind":"damage","hits":30,"crits":8,"glances":0,"miss":1,"dodge":0,"parry":0,"otherAvoided":0,"total":3600,"min":90,"max":210},{"name":"Frostbolt","kind":"damage","hits":14,"crits":2,"glances":0,"miss":0,"dodge":0,"parry":0,"otherAvoided":0,"total":1200,"min":60,"max":130}]}],"deaths":[],"spells":["Multi-Shot","Melee","Aimed Shot","Arcane Shot"],"avoidLabels":["Miss"],"events":{"columns":["tenthsOfSec","player","spell","kind","amount","flag"],"kinds":{"1":"damage","2":"heal","3":"avoided"},"flags":{"0":"none","1":"crit","2":"glancing"},"count":60,"data":[0,1,1,1,130,0,15,2,2,1,41,0,30,2,3,1,400,1,45,2,2,1,59,0,60,2,2,1,56,0,75,2,2,1,63,0,90,1,1,1,145,0,105,2,2,1,47,0,120,1,1,1,140,0,135,2,2,1,53,0,150,2,2,1,51,0,165,2,3,1,322,1,180,2,2,1,51,0,195,2,2,3,1,0,210,2,2,1,43,0,225,2,2,1,56,0,240,3,2,1,46,0,255,2,2,3,1,0,270,3,2,1,36,0,285,2,2,3,1,0,300,3,2,1,48,0,315,1,1,1,126,0,330,3,2,1,42,0,345,2,3,1,220,0,360,2,2,3,1,0,375,2,3,1,373,1,390,2,3,1,369,1,405,2,2,1,57,0,420,3,2,1,42,0,435,2,3,1,337,1,450,3,2,1,37,0,465,2,2,1,42,0,480,2,3,1,382,1,495,3,2,1,36,0,510,2,3,1,395,1,525,2,3,1,340,1,540,3,2,1,40,0,555,2,2,1,53,0,570,2,3,1,197,0,585,2,2,3,1,0,600,2,3,1,174,0,615,2,2,1,70,0,630,1,1,1,145,0,645,2,2,1,51,0,660,1,1,1,134,0,675,3,2,1,31,0,690,2,4,1,101,0,705,2,2,1,60,0,720,1,1,1,104,0,735,2,4,1,94,0,750,2,3,1,365,1,765,2,4,1,123,0,780,2,3,1,161,0,795,1,1,1,145,0,810,2,3,1,354,1,825,2,4,1,126,0,840,2,2,3,1,0,855,3,2,1,48,0,870,2,3,1,385,1,885,3,2,1,48,0]}},{"schema":2,"id":"-Rex-1796589935","addon":"MonTalKombat 2.2","client":null,"recordedBy":{"name":"Rex","realm":null,"class":"Hunter","level":60},"fight":{"name":"Boar","boss":true,"bossName":null,"outcome":null,"startEpoch":1796589935,"startLocal":"2026-12-06T20:45:35","durationSec":66,"zone":"Durotar","subzone":null,"groupType":"party","groupSize":3,"bossKilledAtSec":null},"enemies":[{"name":"Wolf","damage":5599}],"players":[{"name":"Rex","class":"Hunter","damage":4735,"healing":0},{"name":"Alice","class":"Hunter","damage":780,"healing":0},{"name":"Bob","class":"Hunter","damage":84,"healing":0}],"roster":[{"name":"Rex","class":"Hunter","level":60,"subgroup":1},{"name":"Alice","class":"Hunter","level":60,"subgroup":1},{"name":"Bob","class":"Hunter","level":60,"subgroup":1}],"peers":[{"name":"Zed","class":"Mage","damage":3100,"healing":0,"durationSec":70,"abilities":[{"name":"Fireball","kind":"damage","hits":22,"crits":5,"glances":0,"miss":0,"dodge":0,"parry":0,"otherAvoided":0,"total":2600,"min":95,"max":200},{"name":"Frostbolt","kind":"damage","hits":9,"crits":1,"glances":0,"miss":0,"dodge":0,"parry":0,"otherAvoided":0,"total":500,"min":50,"max":110}]}],"deaths":[],"spells":["Aimed Shot","Melee","Multi-Shot","Arcane Shot"],"avoidLabels":["Miss"],"events":{"columns":["tenthsOfSec","player","spell","kind","amount","flag"],"kinds":{"1":"damage","2":"heal","3":"avoided"},"flags":{"0":"none","1":"crit","2":"glancing"},"count":45,"data":[0,1,1,1,345,1,15,1,1,1,381,1,30,1,1,1,186,0,45,1,2,1,65,0,60,1,1,1,157,0,75,1,2,1,52,0,90,1,2,1,52,0,105,1,1,1,397,1,120,1,1,1,197,0,135,1,2,3,1,0,150,1,2,1,64,0,165,1,2,1,41,0,180,1,1,1,207,0,195,1,2,3,1,0,210,1,2,1,54,0,225,2,3,1,110,0,240,1,1,1,181,0,255,1,1,1,220,0,270,1,2,1,67,0,285,1,1,1,179,0,300,1,2,3,1,0,315,1,2,3,1,0,330,1,1,1,229,0,345,1,2,1,55,0,360,1,1,1,200,0,375,1,1,1,207,0,390,1,2,1,45,0,405,3,2,1,50,0,420,1,1,1,228,0,435,1,1,1,154,0,450,1,4,1,111,0,465,1,1,1,195,0,480,1,4,1,124,0,495,3,2,1,34,0,510,1,2,3,1,0,525,1,2,1,43,0,540,1,2,1,54,0,555,2,3,1,137,0,570,2,3,1,140,0,585,2,3,1,118,0,600,1,2,1,54,0,615,2,3,1,143,0,630,1,4,1,128,0,645,2,3,1,132,0,660,1,2,1,63,0]}}]};
+var PALETTE = ["var(--c1)","var(--c2)","var(--c3)","var(--c4)","var(--c5)","var(--c6)","var(--c7)"];
+var CLASS_COL = {Druid:"#ff7d0a",Hunter:"#abd473",Mage:"#69ccf0",Paladin:"#f58cba",Priest:"#ffffff",Rogue:"#fff569",Shaman:"#0070de",Warlock:"#9482c9",Warrior:"#c79c6e"};
+var fights = [], scope = "all", sel = null, exampleData = false;
+
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function num(n){return Math.round(n).toLocaleString("en-US");}
+function dec(n,d){return n.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});}
+function pct(n){return dec(n*100,1)+"%";}
+function mmss(s){s=Math.round(s);return Math.floor(s/60)+":"+("0"+(s%60)).slice(-2);}
+
+/* ---------- analysis ---------- */
+function newStat(name,kind){return {name:name,kind:kind,hits:0,crits:0,glances:0,total:0,min:null,max:0,miss:0,dodge:0,parry:0,other:0};}
+
+// every player of one fight: abilities from the recorded actions; a player's own summary wins when there is one
+function analyzeFight(f){
+  var dur = f.fight && f.fight.durationSec > 0 ? f.fight.durationSec : 1;
+  var byName = {};
+  var labels = (f.avoidLabels||[]).map(function(l){return String(l).toLowerCase();});
+  var pl = f.players||[], d = f.events && f.events.data || [];
+  pl.forEach(function(p){byName[p.name]={name:p.name,cls:p.class,from:"recorded",stats:{},dur:dur,fights:1};});
+  for(var i=0;i+5<d.length;i+=6){
+    var p = pl[d[i+1]-1]; if(!p) continue;
+    var e = byName[p.name], kind = d[i+3], spell = (f.spells||[])[d[i+2]-1]||"?";
+    var key = spell+"\u0001"+(kind===2?"heal":"dmg");
+    var s = e.stats[key];
+    if(!s){ s = e.stats[key] = newStat(spell, kind===2?"heal":"dmg"); }
+    if(kind===3){
+      var l = labels[d[i+4]-1]||"miss";
+      if(l==="dodge")s.dodge++;else if(l==="parry")s.parry++;else if(l==="miss")s.miss++;else s.other++;
+    } else {
+      var a = d[i+4];
+      s.hits++; s.total+=a; if(a>s.max)s.max=a; if(s.min===null||a<s.min)s.min=a;
+      if(d[i+5]===1)s.crits++; else if(d[i+5]===2)s.glances++;
+    }
+  }
+  (f.peers||[]).forEach(function(p){
+    var e = {name:p.name,cls:p.class,from:"own summary",stats:{},dur:dur,fights:1};
+    (p.abilities||[]).forEach(function(a){
+      var kind = a.kind==="heal"?"heal":"dmg";
+      var s = newStat(a.name,kind);
+      s.hits=a.hits||0;s.crits=a.crits||0;s.glances=a.glances||0;s.miss=a.miss||0;s.dodge=a.dodge||0;s.parry=a.parry||0;
+      s.other=a.otherAvoided||0;s.total=a.total||0;s.min=s.hits?a.min:null;s.max=a.max||0;
+      e.stats[a.name+"\u0001"+kind]=s;
+    });
+    e.dmgOverride = p.damage||0; e.healOverride = p.healing||0;
+    byName[p.name]=e;       // their own numbers replace anything recorded for them
+  });
+  return byName;
+}
+
+function merge(into,from){
+  Object.keys(from).forEach(function(n){
+    var e = from[n], t = into[n];
+    if(!t){ into[n]={name:e.name,cls:e.cls,from:e.from,stats:{},dur:0,fights:0,dmgExtra:0,healExtra:0}; t=into[n]; }
+    t.dur+=e.dur; t.fights+=e.fights; if(e.cls)t.cls=e.cls;
+    if(e.from!==t.from && t.fights>e.fights) t.from="mixed"; else if(t.fights===e.fights) t.from=e.from;
+    if(e.dmgOverride!=null)t.dmgExtra+=e.dmgOverride; if(e.healOverride!=null)t.healExtra+=e.healOverride;
+    Object.keys(e.stats).forEach(function(k){
+      var s=e.stats[k], m=t.stats[k];
+      if(!m){m=t.stats[k]=newStat(s.name,s.kind);}
+      m.hits+=s.hits;m.crits+=s.crits;m.glances+=s.glances;m.total+=s.total;m.miss+=s.miss;m.dodge+=s.dodge;m.parry+=s.parry;m.other+=s.other;
+      if(s.max>m.max)m.max=s.max; if(s.min!==null&&(m.min===null||s.min<m.min))m.min=s.min;
+    });
+  });
+}
+
+function totals(e){
+  var dmg=0,heal=0;
+  Object.keys(e.stats).forEach(function(k){var s=e.stats[k]; if(s.kind==="heal")heal+=s.total;else dmg+=s.total;});
+  if(e.dmgOverride!=null){dmg=e.dmgOverride;heal=e.healOverride;}
+  if(e.dmgExtra){dmg=Math.max(dmg,0);}
+  return {dmg:dmg,heal:heal};
+}
+
+function view(){
+  var map = {}, list = scope==="all"?fights:[fights[scope]];
+  list.forEach(function(f){merge(map,analyzeFight(f));});
+  var dur = 0; list.forEach(function(f){dur+=f.fight&&f.fight.durationSec||0;});
+  var players = Object.keys(map).map(function(n){
+    var e = map[n], t = totals(e);
+    // a player seen with own summaries in several fights: add the summary totals of those fights
+    if(scope==="all"){ var d=0,h=0; list.forEach(function(f){var a=analyzeFight(f)[n]; if(a){var x=totals(a); d+=x.dmg;h+=x.heal;}}); t={dmg:d,heal:h}; }
+    e.dmg=t.dmg;e.heal=t.heal;
+    var pd = e.dur>0?e.dur:1; e.dps=e.dmg/pd; e.hps=e.heal/pd;
+    return e;
+  }).sort(function(a,b){return b.dmg-a.dmg||(a.name<b.name?-1:1);});
+  return {players:players,dur:dur,list:list};
+}
+
+/* ---------- drawing ---------- */
+function pie(items,fmtTotal){
+  var total=0; items.forEach(function(i){total+=i.v;});
+  if(total<=0) return '<div class="sub">Nothing to show.</div>';
+  var slices=[],rest=0;
+  items.forEach(function(it,i){ if(i<PALETTE.length)slices.push({n:it.n,v:it.v,c:PALETTE[i]}); else rest+=it.v; });
+  if(rest>0)slices.push({n:"other",v:rest,c:"var(--other)"});
+  var svg='<svg class="pie" viewBox="-100 -100 200 200" role="img" aria-label="Pie chart">', a0=-Math.PI/2;
+  slices.forEach(function(s){
+    var a1=a0+s.v/total*2*Math.PI;
+    if(slices.length===1){svg+='<circle r="96" fill="'+s.c+'"/>';}
+    else{
+      var x0=96*Math.cos(a0),y0=96*Math.sin(a0),x1=96*Math.cos(a1),y1=96*Math.sin(a1),big=(a1-a0)>Math.PI?1:0;
+      svg+='<path d="M0 0L'+x0.toFixed(2)+' '+y0.toFixed(2)+'A96 96 0 '+big+' 1 '+x1.toFixed(2)+' '+y1.toFixed(2)+'Z" fill="'+s.c+'" stroke="var(--panel)" stroke-width="1.5"/>';
+    }
+    a0=a1;
+  });
+  svg+='</svg><ul class="legend">';
+  slices.forEach(function(s){svg+='<li><i class="sw" style="background:'+s.c+'"></i><span>'+esc(s.n)+'</span><span>'+pct(s.v/total)+'</span></li>';});
+  return svg+'</ul>';
+}
+function dot(cls){return '<i class="dot" style="background:'+(CLASS_COL[cls]||"var(--other)")+'"></i>';}
+
+function abilityTable(e,kind,dur){
+  var rows = Object.keys(e.stats).map(function(k){return e.stats[k];}).filter(function(s){return s.kind===kind;})
+    .sort(function(a,b){return b.total-a.total||(a.name<b.name?-1:1);});
+  if(!rows.length) return '';
+  var tot = newStat("Total","x"); rows.forEach(function(s){
+    tot.hits+=s.hits;tot.crits+=s.crits;tot.glances+=s.glances;tot.total+=s.total;tot.miss+=s.miss;tot.dodge+=s.dodge;tot.parry+=s.parry;tot.other+=s.other;
+    if(s.max>tot.max)tot.max=s.max; if(s.min!==null&&(tot.min===null||s.min<tot.min))tot.min=s.min; });
+  var sum = tot.total||1;
+  function line(s,isTot,i){
+    var uses=s.hits+s.miss+s.dodge+s.parry+s.other;
+    var col = !isTot&&i<PALETTE.length?PALETTE[i]:(isTot?"transparent":"var(--other)");
+    return '<tr'+(isTot?' class="total"':'')+'><td>'+(isTot?'':'<i class="sw dot" style="background:'+col+'"></i>')+esc(s.name)+'</td><td>'+uses+'</td>'
+     +'<td>'+(s.hits?num(s.min):'-')+'</td><td>'+(s.hits?num(s.max):'-')+'</td><td>'+(s.hits?dec(s.total/s.hits,1):'-')+'</td>'
+     +'<td>'+(s.total?dec(s.total/dur,1):'-')+'</td>'
+     +'<td>'+(isTot?'100%':pct(s.total/sum))+(isTot?'':' <span class="bar" style="width:'+Math.max(1,Math.round(s.total/sum*60))+'px"></span>')+'</td>'
+     +'<td>'+(s.hits?s.crits+' ('+Math.round(100*s.crits/s.hits)+'%)':'-')+'</td><td>'+s.miss+(s.other?'+'+s.other:'')+'</td><td>'+s.dodge+'</td><td>'+s.parry+'</td><td>'+s.glances+'</td></tr>';
+  }
+  var h='<div class="split"><div class="scroll"><table><thead><tr><th>'+(kind==="heal"?"Healing":"Damage")+' ability</th><th>Uses</th><th>Min</th><th>Max</th><th>Avg</th><th>'+(kind==="heal"?"HPS":"DPS")+'</th><th>Share</th><th>Crits</th><th>Miss</th><th>Dodge</th><th>Parry</th><th>Glance</th></tr></thead><tbody>';
+  rows.forEach(function(s,i){h+=line(s,false,i);});
+  h+=line(tot,true)+'</tbody></table></div><div>'+pie(rows.map(function(s){return {n:s.name,v:s.total};}))+'</div></div>';
+  return h;
+}
+
+function render(){
+  var v = view(), el = $("report");
+  el.hidden=false;
+  var h='';
+  // scope
+  h+='<section class="panel"><h2>Fights</h2><div class="tabs" id="scopeTabs">';
+  h+='<button type="button" data-scope="all" class="'+(scope==="all"?"on":"")+'">All ('+fights.length+')</button>';
+  fights.forEach(function(f,i){var x=f.fight||{};h+='<button type="button" data-scope="'+i+'" class="'+(String(scope)===String(i)?"on":"")+'">'+(i+1)+'. '+esc(x.name||"Fight")+' '+mmss(x.durationSec||0)+'</button>';});
+  h+='</div>';
+  if(exampleData) h+='<div class="note">Example data generated with a test harness, not a real recording.</div>';
+  if(scope==="all"){
+    var tot=0; v.list.forEach(function(f){tot+=f.fight.durationSec||0;});
+    h+='<div class="meta"><div><b>Fights</b>'+fights.length+'</div><div><b>Combined length</b>'+mmss(v.dur)+'</div><div><b>Players</b>'+v.players.length+'</div></div>';
+  } else {
+    var f=fights[scope], x=f.fight||{}, r=f.recordedBy||{};
+    h+='<div class="meta"><div><b>Fight</b>'+esc(x.name||"?")+(x.boss?' (boss)':'')+'</div>'
+      +'<div><b>Outcome</b>'+(x.outcome?'<span class="pill '+esc(x.outcome)+'">'+esc(x.outcome)+'</span>':'-')+'</div>'
+      +'<div><b>Length</b>'+mmss(x.durationSec||0)+'</div><div><b>Zone</b>'+esc(x.zone||"-")+(x.subzone?' / '+esc(x.subzone):'')+'</div>'
+      +'<div><b>Group</b>'+esc(x.groupType||"-")+(x.groupSize?' of '+x.groupSize:'')+'</div><div><b>Started</b>'+esc(x.startLocal||"-")+'</div>'
+      +'<div><b>Recorded by</b>'+esc(r.name||"?")+(r.class?' ('+esc(r.class)+')':'')+'</div>'
+      +(f.deaths&&f.deaths.length?'<div><b>Deaths</b>'+f.deaths.map(function(d){return esc(d.name)+' '+mmss(d.atSec);}).join(", ")+'</div>':'')
+      +(f.enemies&&f.enemies.length?'<div><b>Enemies</b>'+f.enemies.slice(0,3).map(function(e){return esc(e.name)+' '+num(e.damage);}).join(", ")+'</div>':'')+'</div>';
+  }
+  h+='</section>';
+  // overview
+  var maxd=1; v.players.forEach(function(p){if(p.dmg>maxd)maxd=p.dmg;});
+  var totd=0; v.players.forEach(function(p){totd+=p.dmg;});
+  h+='<section class="panel"><h2>Group overview</h2><div class="split"><div class="scroll"><table><thead><tr><th>Player</th><th>Damage</th><th>DPS</th><th>Share</th><th>Healing</th><th>HPS</th><th>Data</th></tr></thead><tbody>';
+  v.players.forEach(function(p){
+    h+='<tr><td>'+dot(p.cls)+esc(p.name)+(p.cls?' <span class="sub">'+esc(p.cls)+'</span>':'')+'</td><td>'+num(p.dmg)+'</td><td>'+dec(p.dps,1)+'</td>'
+     +'<td>'+(totd?pct(p.dmg/totd):'-')+' <span class="bar" style="width:'+Math.max(1,Math.round(p.dmg/maxd*70))+'px"></span></td>'
+     +'<td>'+num(p.heal)+'</td><td>'+dec(p.hps,1)+'</td><td>'+esc(p.from)+(scope==="all"?' ('+p.fights+')':'')+'</td></tr>';
+  });
+  h+='</tbody></table></div><div>'+pie(v.players.filter(function(p){return p.dmg>0;}).map(function(p){return {n:p.name,v:p.dmg};}))+'</div></div>';
+  h+='<div class="note">Data: "recorded" is read from the combat log of the person who recorded; "own summary" was sent by that player\'s own addon and replaces anything recorded for them. A player\'s DPS is their total over the combined length of the fights they appear in.</div></section>';
+  // player detail
+  if(!sel||!v.players.some(function(p){return p.name===sel;})) sel = v.players.length?v.players[0].name:null;
+  h+='<section class="panel"><h2>Abilities</h2><div class="tabs" id="playerTabs">';
+  v.players.forEach(function(p){h+='<button type="button" data-player="'+esc(p.name)+'" class="'+(p.name===sel?"on":"")+'">'+esc(p.name)+'</button>';});
+  h+='</div><div style="margin-top:12px">';
+  var cur=null; v.players.forEach(function(p){if(p.name===sel)cur=p;});
+  if(cur){
+    var d=cur.dur>0?cur.dur:1;
+    h+=abilityTable(cur,"dmg",d)+abilityTable(cur,"heal",d);
+    if(!Object.keys(cur.stats).length) h+='<div class="sub">No abilities recorded for this player.</div>';
+    h+='<div class="note">'+esc(cur.name)+': '+esc(cur.from)+'. Uses = landed plus avoided. Crit % is of landed hits. Miss shows +N for resists, blocks and immunes. DPS = total / '+mmss(d)+'.</div>';
+  }
+  h+='</div></section>';
+  el.innerHTML=h;
+  var b=el.querySelectorAll("#scopeTabs button");
+  for(var i=0;i<b.length;i++)b[i].onclick=function(){var s=this.getAttribute("data-scope");scope=s==="all"?"all":parseInt(s,10);render();};
+  b=el.querySelectorAll("#playerTabs button");
+  for(i=0;i<b.length;i++)b[i].onclick=function(){sel=this.getAttribute("data-player");render();};
+}
+
+/* ---------- loading ---------- */
+function load(text,isExample){
+  var msg=$("msg"); msg.className="sub"; msg.textContent="";
+  var o;
+  try{ o=JSON.parse(text); }catch(e){ msg.className="err"; msg.textContent="That is not valid JSON ("+e.message+"). Paste the whole export, from the first { to the last }."; return; }
+  var list = o && o.fights ? o.fights : (o && o.events ? [o] : null);
+  if(!list||!list.length){ msg.className="err"; msg.textContent="No fights found. Use /mtk export N or /mtk export all in the game."; return; }
+  fights=list; scope=list.length>1?"all":0; sel=null; exampleData=!!isExample;
+  msg.textContent=list.length+(list.length===1?" fight":" fights")+" loaded.";
+  render();
+}
+$("go").onclick=function(){load($("paste").value,false);};
+$("sample").onclick=function(){load(JSON.stringify(SAMPLE),true);};
+$("file").onchange=function(){
+  var f=this.files[0]; if(!f)return;
+  var r=new FileReader(); r.onload=function(){$("paste").value="";load(r.result,false);}; r.readAsText(f);
+};
+load(JSON.stringify(SAMPLE),true);
+</script>
+</body>
+</html>

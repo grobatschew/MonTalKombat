@@ -1,0 +1,16 @@
+## Interface: 11200
+## Title: MonTalKombat
+## Notes: Combat log in one small window (damage taken on the left, dealt on the right, with timestamps), plus a same-class comparison window with stored fights, replay and ability analysis.
+## Author: Xermon of KronosV
+## Version: 2.2
+## SavedVariablesPerCharacter: MonTalKombatDB
+
+Icons.lua
+Core.lua
+Options.lua
+Compare.lua
+CompareOptions.lua
+Fights.lua
+Analysis.lua
+Export.lua
+Sync.lua
